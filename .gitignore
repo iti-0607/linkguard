@@ -1,0 +1,21 @@
+# Python
+ml/venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Datasets (keep large CSVs out of Git; document the Kaggle link in README)
+ml/data/*.csv
+ml/data/*.zip
+
+# Node / MERN
+node_modules/
+server/.env
+client/.env
+client/dist/
+client/build/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
