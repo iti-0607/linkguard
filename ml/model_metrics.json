@@ -1,0 +1,26 @@
+[
+  {
+    "Model":"Random Forest",
+    "Precision":0.9082,
+    "Recall":0.9549,
+    "F1-Score":0.931,
+    "ROC-AUC":0.9904,
+    "PR-AUC":0.9831
+  },
+  {
+    "Model":"XGBoost",
+    "Precision":0.9001,
+    "Recall":0.9456,
+    "F1-Score":0.9223,
+    "ROC-AUC":0.9874,
+    "PR-AUC":0.9788
+  },
+  {
+    "Model":"Logistic Regression",
+    "Precision":0.795,
+    "Recall":0.8091,
+    "F1-Score":0.802,
+    "ROC-AUC":0.9323,
+    "PR-AUC":0.8872
+  }
+]

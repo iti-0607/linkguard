@@ -60,15 +60,18 @@ def shannon_entropy(text: str) -> float:
     length = len(text)
     return -sum((c / length) * math.log2(c / length) for c in counts.values())
 
-
 def safe_parse_url(raw_url: str):
-    """Safely parses URLs even when http:// or https:// is missing."""
-    url = str(raw_url).strip()
-    if not re.match(r"^https?://", url, re.IGNORECASE):
-        parse_target = "http://" + url
-    else:
-        parse_target = url
+  """Safely parses URLs even when scheme is missing or brackets are malformed."""
+  url = str(raw_url).strip()
+  if not re.match(r"^https?://", url, re.IGNORECASE):
+    parse_target = "http://" + url
+  else:
+    parse_target = url
+  try:
     return url, urlparse(parse_target)
+  except ValueError:
+    cleaned = parse_target.replace("[", "").replace("]", "")
+    return url, urlparse(cleaned)
 
 
 def extract_features(raw_url: str) -> dict:
@@ -104,7 +107,10 @@ def extract_features(raw_url: str) -> dict:
     # Domain structure flags
     has_ip_address = 1 if IPV4_PATTERN.match(hostname) else 0
     subdomain_depth = max(0, hostname.count(".") - 1) if not has_ip_address else 0
-    has_port = 1 if parsed.port is not None else 0
+    try:
+      has_port = 1 if parsed.port is not None else 0
+    except ValueError:
+      has_port = 0
 
     clean_host = hostname[4:] if hostname.startswith("www.") else hostname
     is_shortener = 1 if clean_host in SHORTENERS else 0
