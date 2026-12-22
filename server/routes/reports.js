@@ -1,7 +1,7 @@
 const express = require("express");
 const CommunityReport = require("../models/CommunityReport");
-const { extractFeatures } = require("../utils/featureExtractor");
-const { optionalAuth } = require("../middleware/auth");
+const User = require("../models/User");
+const { requireAuth } = require("../middleware/auth");
 
 const router = express.Router();
 
@@ -17,34 +17,27 @@ router.get("/", async (req, res) => {
   }
 });
 
-// POST /api/reports — Submit a suspicious link
-router.post("/", optionalAuth, async (req, res) => {
+// POST /api/reports — Submit a suspicious link (logged-in users only)
+router.post("/", requireAuth, async (req, res) => {
   try {
     const { url, reason } = req.body;
     if (!url || !reason) {
       return res.status(400).json({ error: "URL and reason are required" });
     }
 
-    const cleanUrl = url.trim();
-    const { domain } = extractFeatures(cleanUrl);
-
-    const existing = await CommunityReport.findOne({ url: cleanUrl });
-    if (existing) {
-      existing.upvotes += 1;
-      await existing.save();
-      return res.json(existing);
-    }
+    const user = await User.findById(req.user.id).select("name");
+    if (!user) return res.status(404).json({ error: "User not found" });
 
     const report = await CommunityReport.create({
-      url: cleanUrl,
-      domain,
-      reportedBy: req.user ? req.user.id : null,
+      url: url.trim(),
       reason: reason.trim(),
+      reportedBy: user._id,
+      reporterName: user.name,
     });
 
     res.status(201).json(report);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: "Failed to submit report" });
   }
 });
 

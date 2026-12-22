@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { ThumbsUp, Flag, Loader2 } from "lucide-react";
+import { Link } from "react-router-dom";
+import { ThumbsUp, Flag, Loader2, LogIn } from "lucide-react";
 import api from "../api";
 
-export default function Reports() {
+export default function Reports({ user }) {
   const [reports, setReports] = useState([]);
   const [loading, setLoading] = useState(true);
   const [url, setUrl] = useState("");
@@ -51,40 +52,54 @@ export default function Reports() {
       <div>
         <h1 className="text-2xl font-bold text-white mb-1">Community Threat Reports</h1>
         <p className="text-sm text-slate-400">
-          Report phishing links so future scans flag them automatically.
+          Reported phishing domains are automatically flagged in future URL scans.
         </p>
       </div>
 
-      <form
-        onSubmit={handleSubmit}
-        className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5 space-y-3"
-      >
-        <div className="flex flex-col sm:flex-row gap-3">
-          <input
-            type="text"
-            required
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-            placeholder="Suspicious URL (e.g., http://fake-bank-login.xyz)"
-            className="flex-1 px-3.5 py-2.5 rounded-lg bg-slate-950 border border-slate-700 text-white focus:outline-none focus:border-blue-500"
-          />
-          <input
-            type="text"
-            required
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            placeholder="Reason (e.g., Fake UPI login page)"
-            className="flex-1 px-3.5 py-2.5 rounded-lg bg-slate-950 border border-slate-700 text-white focus:outline-none focus:border-blue-500"
-          />
-          <button
-            type="submit"
-            disabled={submitting}
-            className="px-5 py-2.5 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-60 text-white font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+      {user ? (
+        <form
+          onSubmit={handleSubmit}
+          className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5 space-y-3"
+        >
+          <div className="flex flex-col sm:flex-row gap-3">
+            <input
+              type="text"
+              required
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              placeholder="Suspicious URL (e.g., http://fake-bank-login.xyz)"
+              className="flex-1 px-3.5 py-2.5 rounded-lg bg-slate-950 border border-slate-700 text-white focus:outline-none focus:border-blue-500"
+            />
+            <input
+              type="text"
+              required
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="Reason (e.g., Fake UPI login page)"
+              className="flex-1 px-3.5 py-2.5 rounded-lg bg-slate-950 border border-slate-700 text-white focus:outline-none focus:border-blue-500"
+            />
+            <button
+              type="submit"
+              disabled={submitting}
+              className="px-5 py-2.5 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-60 text-white font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Flag className="w-4 h-4" /> Report
+            </button>
+          </div>
+        </form>
+      ) : (
+        <div className="rounded-2xl bg-slate-900/60 border border-slate-800 p-5 flex items-center justify-between gap-4">
+          <p className="text-sm text-slate-300">
+            Log in to submit a phishing report with your name attached.
+          </p>
+          <Link
+            to="/auth"
+            className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium shrink-0"
           >
-            <Flag className="w-4 h-4" /> Report
-          </button>
+            <LogIn className="w-4 h-4" /> Login
+          </Link>
         </div>
-      </form>
+      )}
 
       {loading ? (
         <div className="flex justify-center py-8">
@@ -104,6 +119,9 @@ export default function Reports() {
               <div className="min-w-0">
                 <p className="text-sm font-medium text-white truncate">{report.url}</p>
                 <p className="text-xs text-slate-400 mt-0.5">{report.reason}</p>
+                <p className="text-[11px] text-slate-500 mt-1">
+                  Reported by <span className="text-slate-300 font-medium">{report.reporterName || "Anonymous"}</span>
+                </p>
               </div>
               <button
                 onClick={() => handleUpvote(report._id)}

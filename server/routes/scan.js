@@ -19,6 +19,20 @@ router.post("/", optionalAuth, async (req, res) => {
     const { domain, features, vector, triggeredFlags } = extractFeatures(cleanUrl);
     const { maliciousProb, riskScore, verdict } = await predictUrlRisk(vector, features);
 
+    const CommunityReport = require("../models/CommunityReport");
+
+const matchingReport = await CommunityReport.findOne({
+  url: { $regex: new RegExp(domain.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i") },
+});
+
+if (matchingReport) {
+  riskScore = Math.max(riskScore, 80);
+  verdict = "Phishing / Malicious";
+  triggeredFlags.unshift(
+    `Flagged by community (${matchingReport.reporterName || "user"}): "${matchingReport.reason}"`
+  );
+}
+
     // Check if this URL/domain was reported by the community
     const communityHit = await CommunityReport.findOne({
       $or: [{ url: cleanUrl }, { domain }],

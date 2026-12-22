@@ -22,12 +22,12 @@ export default function App() {
   return (
     <BrowserRouter>
       <div className="min-h-screen bg-[#090d16] text-slate-100">
-        <Navbar user={user} onLogout={handleLogout} />
+        <Navbar user={user} onLogout={handleLogout} onUpdateUser={setUser} />
         <Routes>
           <Route path="/" element={<Scanner />} />
           <Route path="/auth" element={<Auth onAuth={setUser} />} />
           <Route path="/history" element={<History user={user} />} />
-          <Route path="/reports" element={<Reports />} />
+          <Route path="/reports" element={<Reports user={user} />} />
           <Route path="/model-insights" element={<ModelInsights />} />
         </Routes>
       </div>
