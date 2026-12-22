@@ -17,7 +17,7 @@ router.post("/", optionalAuth, async (req, res) => {
 
     const cleanUrl = url.trim();
     const { domain, features, vector, triggeredFlags } = extractFeatures(cleanUrl);
-    const { maliciousProb, riskScore, verdict } = await predictUrlRisk(vector);
+    const { maliciousProb, riskScore, verdict } = await predictUrlRisk(vector, features);
 
     // Check if this URL/domain was reported by the community
     const communityHit = await CommunityReport.findOne({

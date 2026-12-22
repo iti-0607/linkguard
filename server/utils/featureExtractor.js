@@ -74,9 +74,18 @@ const FEATURE_NAMES = [
     }
   }
   
+
   function extractFeatures(rawUrl) {
-    const { url, parsed } = safeParseUrl(rawUrl);
+    const { url: originalUrl, parsed } = safeParseUrl(rawUrl);
+  
+    // Normalize scheme & www. to remove malicious_phish.csv scheme bias
+    const url = originalUrl
+      .replace(/^https?:\/\//i, "")
+      .replace(/^www\./i, "");
     const urlLower = url.toLowerCase();
+
+
+  
   
     const hostname = parsed ? parsed.hostname.toLowerCase() : "";
     const path = parsed ? parsed.pathname || "" : "";
