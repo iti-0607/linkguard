@@ -1,3 +1,4 @@
+```markdown
 # LinkGuard — Phishing URL & Malicious Link Risk Scanner
 
 **LinkGuard** is a full-stack **MERN + Machine Learning** web application that detects phishing, malware, and defacement URLs in real time. Instead of spinning up a separate Python microservice (like FastAPI), the trained **XGBoost** classifier is exported to a lightweight **684 KB ONNX model** and executed natively inside **Node.js** via `onnxruntime-node`.
@@ -14,7 +15,12 @@
   - 6-digit **Email OTP verification** on signup (via Nodemailer + Gmail App Password)
   - **Forgot Password / Reset Password** OTP flow
   - Password visibility toggle and profile name editing from the navbar dropdown
-- **Community Threat Reports (Live Feedback Loop)** — Logged-in users can report suspicious URLs (with their name attached) and upvote existing reports. Future scans automatically cross-check against `CommunityReport` records and elevate the risk score for reported domains.
+- **Two-Way Community Threat Reports & Safe Browsing Verification** — Logged-in users can report URLs as **Unsafe** (phishing/malware) or **Safe** (false-positive corrections) and cast atomic upvotes (1 per user per domain + report type). New submissions are automatically checked against the **Google Safe Browsing API v4 (`threatMatches:find`)**:
+  - Reported `unsafe` + flagged by Safe Browsing → automatically marked **`verified`**.
+  - Reported `safe` + flagged by Safe Browsing → automatically marked **`rejected`**.
+  - Unflagged / ambiguous links → remain **`pending`** for admin review.
+- **Role-Protected Admin Review Dashboard (`/admin`)** — Guarded by `requireAuth` and `requireAdmin` middleware verifying `ADMIN_EMAIL`. Displays all reports (including `rejected`) sorted with `pending` items first and highest community upvotes on top, alongside the user's claim (`safe`/`unsafe`), Safe Browsing result (`flagged`/`clean`), and one-click **Verify / Reject** controls.
+- **Offline ML Retraining Feedback Loop** — Batch export script (`server/scripts/exportVerifiedReports.js`) dumps `verified` MongoDB reports into a CSV (`server/exports/verified_reports.csv`) for offline merging, deduplication, and model retraining in Jupyter Notebook.
 - **Scan History & ML Insights** — Personal scan history stored in MongoDB Atlas and an interactive Recharts dashboard displaying model performance metrics.
 
 ---
@@ -39,10 +45,11 @@ Kaggle's `malicious_phish.csv` dataset (~641,113 cleaned URLs) contains a well-k
 
 | Layer | Technologies |
 | :--- | :--- |
-| **Frontend** | React.js (Vite), Tailwind CSS, Recharts, Axios, Lucide Icons |
+| **Frontend** | React.js (Vite), React Router, Tailwind CSS, Recharts, Axios, Lucide Icons |
 | **Backend** | Node.js, Express.js, JWT, bcryptjs, Nodemailer |
 | **Database** | MongoDB Atlas (Mongoose) |
 | **ML & Inference** | Python, scikit-learn, XGBoost, `onnxmltools`, `onnxruntime-node` |
+| **External APIs** | Google Safe Browsing API v4, Gmail SMTP (OTP emails) |
 | **Deployment** | Vercel (Client), Render (Server) |
 
 ---
@@ -51,35 +58,42 @@ Kaggle's `malicious_phish.csv` dataset (~641,113 cleaned URLs) contains a well-k
 
 ```text
 linkguard/
-├── ml/                          # EDA, training & ONNX export
+├── ml/                              # EDA, training & ONNX export
 │   ├── 01_eda.ipynb
 │   ├── 02_train_eval.ipynb
 │   ├── extract_features.py
 │   └── export_onnx.py
-├── server/                      # Express + MongoDB + ONNX API
-│   ├── middleware/auth.js
-│   ├── ml_models/phishing_model.onnx
+├── server/                          # Express + MongoDB + ONNX API
+│   ├── middleware/
+│   │   └── auth.js                  # requireAuth, optionalAuth, requireAdmin
+│   ├── ml_models/
+│   │   └── phishing_model.onnx
 │   ├── models/
 │   │   ├── User.js
-│   │   └── CommunityReport.js
+│   │   └── CommunityReport.js       # Includes reportType, externalCheck, status, upvotes
 │   ├── routes/
-│   │   ├── auth.js
-│   │   ├── scan.js
-│   │   └── reports.js
+│   │   ├── auth.js                  # Register, verify-email, login, forgot/reset password, profile
+│   │   ├── scan.js                  # Feature extraction, ONNX inference & community check
+│   │   └── reports.js               # Public GET, two-way POST, atomic upvote, admin triage
+│   ├── scripts/
+│   │   └── exportVerifiedReports.js # Exports verified reports to CSV for retraining
 │   └── utils/
 │       ├── featureExtractor.js
 │       ├── modelLoader.js
-│       └── mailer.js
-└── client/                      # Vite + React frontend
+│       ├── mailer.js
+│       └── verifyExternal.js        # Google Safe Browsing API client
+└── client/                          # Vite + React frontend
     ├── public/favicon.svg
     └── src/
         ├── api.js
-        ├── App.jsx
+        ├── App.jsx                  # Includes /admin route
         ├── components/Navbar.jsx
         └── pages/
             ├── Auth.jsx
-            ├── Reports.jsx
+            ├── Reports.jsx          # Two-way safe/unsafe reporting UI
+            ├── Admin.jsx            # Admin review dashboard
             └── ...
+
 ```
 
 ---
@@ -87,37 +101,55 @@ linkguard/
 ## Getting Started (Local Setup)
 
 ### 1. Clone the Repository
+
 ```bash
-git clone https://github.com/iti-0607/linkguard.git
+git clone [https://github.com/iti-0607/linkguard.git](https://github.com/iti-0607/linkguard.git)
 cd linkguard
+
 ```
 
 ### 2. Backend Setup (`server/`)
+
 ```bash
 cd server
 npm install
+
 ```
 
 Create `server/.env`:
+
 ```env
 PORT=5000
 MONGO_URI=your_mongodb_atlas_connection_string
 JWT_SECRET=your_jwt_secret_key
 EMAIL_USER=your-gmail@gmail.com
 EMAIL_PASS=your16charapppassword
+SAFE_BROWSING_KEY=your_google_safe_browsing_api_key
+ADMIN_EMAIL=your_admin_login_email@gmail.com
+
 ```
-> **Note:** For `EMAIL_PASS`, generate a 16-character **App Password** from Google Account → Security → 2-Step Verification → App passwords (remove all spaces).
+
+> **Notes:**
+> * For `EMAIL_PASS`, generate a 16-character **App Password** from Google Account → Security → 2-Step Verification → App passwords (remove all spaces).
+> * For `SAFE_BROWSING_KEY`, enable the **Safe Browsing API** (not *Legacy*) in Google Cloud Console and create an API key.
+> * `ADMIN_EMAIL` must match the verified account email used to access `/admin`.
+> 
+> 
 
 Start the server:
+
 ```bash
 npm run dev
+
 ```
 
 ### 3. Frontend Setup (`client/`)
+
 ```bash
 cd ../client
 npm install
 npm run dev
+
 ```
 
 Open `http://localhost:5173` in your browser.
@@ -127,7 +159,7 @@ Open `http://localhost:5173` in your browser.
 ## Key API Endpoints
 
 | Method | Endpoint | Auth | Description |
-| :--- | :--- | :--- | :--- |
+| --- | --- | --- | --- |
 | `POST` | `/api/auth/register` | Public | Create unverified user & send 6-digit OTP email |
 | `POST` | `/api/auth/verify-email` | Public | Verify email OTP & issue JWT |
 | `POST` | `/api/auth/login` | Public | Authenticate verified user |
@@ -135,12 +167,49 @@ Open `http://localhost:5173` in your browser.
 | `POST` | `/api/auth/reset-password` | Public | Verify OTP & set new password |
 | `PUT` | `/api/auth/profile` | JWT | Update logged-in user's name |
 | `POST` | `/api/scan` | Optional | Extract features, run ONNX + heuristic + community check |
-| `GET` | `/api/reports` | Public | List community phishing reports |
-| `POST` | `/api/reports` | JWT | Submit a new phishing report with reporter name |
-| `PATCH` | `/api/reports/:id/upvote` | Public | Upvote an existing community report |
+| `GET` | `/api/reports` | Public | List non-rejected community reports |
+| `POST` | `/api/reports` | JWT | Submit a `safe` or `unsafe` report (auto-checked via Safe Browsing) |
+| `PATCH` | `/api/reports/:id/upvote` | JWT | Add 1 atomic upvote per user to a report |
+| `GET` | `/api/reports/admin` | Admin JWT | List all reports (including `rejected`), sorted by status & upvotes |
+| `PATCH` | `/api/reports/:id/status` | Admin JWT | Manually set report status (`pending`, `verified`, or `rejected`) |
+
+---
+
+## Retraining the ML Model (Batch Feedback Loop)
+
+1. **Export verified community reports** from MongoDB (`unsafe` → `1`, `safe` → `0`):
+```bash
+cd server
+node scripts/exportVerifiedReports.js
+
+```
+
+
+This writes `server/exports/verified_reports.csv` (ignored by Git via `.gitignore`).
+2. **Merge & deduplicate** in your training notebook (`ml/02_train_eval.ipynb`):
+```python
+import pandas as pd
+
+base_df = pd.read_csv("dataset.csv")[["url", "label"]]
+new_df = pd.read_csv("server/exports/verified_reports.csv")[["url", "label"]]
+
+combined_df = (
+    pd.concat([base_df, new_df], ignore_index=True)
+      .drop_duplicates(subset=["url"], keep="last")
+      .reset_index(drop=True)
+)
+
+```
+
+
+3. **Retrain, re-export ONNX & swap:** Run feature extraction, training, evaluation, and `ml/export_onnx.py`, then replace `server/ml_models/phishing_model.onnx` and restart the server.
 
 ---
 
 ## Author
 
 **Iti Agrawal** — GitHub: [@iti-0607](https://github.com/iti-0607)
+
+```
+
+```
