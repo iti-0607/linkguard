@@ -17,35 +17,35 @@ router.post("/", optionalAuth, async (req, res) => {
 
     const cleanUrl = url.trim();
     const { domain, features, vector, triggeredFlags } = extractFeatures(cleanUrl);
-    const { maliciousProb, riskScore, verdict } = await predictUrlRisk(vector, features);
+    let { maliciousProb, riskScore, verdict } = await predictUrlRisk(vector, features);
 
-    const CommunityReport = require("../models/CommunityReport");
+    // Check if this normalized domain has been reported by the community
+    const normalizedDomain = domain.replace(/^www\./i, "").toLowerCase();
+    const matchingReport = await CommunityReport.findOne({
+      domain: normalizedDomain,
+      status: { $ne: "rejected" },
+    }).lean();
 
-const matchingReport = await CommunityReport.findOne({
-  url: { $regex: new RegExp(domain.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i") },
-});
-
-if (matchingReport) {
-  riskScore = Math.max(riskScore, 80);
-  verdict = "Phishing / Malicious";
-  triggeredFlags.unshift(
-    `Flagged by community (${matchingReport.reporterName || "user"}): "${matchingReport.reason}"`
-  );
-}
-
-    // Check if this URL/domain was reported by the community
-    const communityHit = await CommunityReport.findOne({
-      $or: [{ url: cleanUrl }, { domain }],
-    });
-
-    if (communityHit) {
-      triggeredFlags.unshift(`Previously reported by community (${communityHit.upvotes} upvotes)`);
+    if (matchingReport) {
+      if (matchingReport.status === "verified" || matchingReport.upvotes >= 3) {
+        riskScore = Math.max(riskScore, 80);
+        verdict = "Phishing / Malicious";
+        triggeredFlags.unshift(
+          `Verified community threat (${matchingReport.upvotes} reports, reported by ${matchingReport.reporterName}): "${matchingReport.reason}"`
+        );
+      } else {
+        riskScore = Math.max(riskScore, 55);
+        if (verdict === "Safe") verdict = "Suspicious";
+        triggeredFlags.unshift(
+          `Pending community report by ${matchingReport.reporterName}: "${matchingReport.reason}"`
+        );
+      }
     }
 
     const scan = await Scan.create({
       userId: req.user ? req.user.id : null,
       url: cleanUrl,
-      domain,
+      domain: normalizedDomain,
       verdict,
       riskScore,
       maliciousProb,

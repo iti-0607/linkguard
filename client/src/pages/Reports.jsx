@@ -39,11 +39,12 @@ export default function Reports({ user }) {
   };
 
   const handleUpvote = async (id) => {
+    if (!user) return alert("Please log in to upvote a report.");
     try {
       const { data } = await api.patch(`/reports/${id}/upvote`);
       setReports((prev) => prev.map((r) => (r._id === id ? data : r)));
     } catch (err) {
-      console.error(err);
+      alert(err.response?.data?.error || "Could not upvote");
     }
   };
 
@@ -52,7 +53,7 @@ export default function Reports({ user }) {
       <div>
         <h1 className="text-2xl font-bold text-white mb-1">Community Threat Reports</h1>
         <p className="text-sm text-slate-400">
-          Reported phishing domains are automatically flagged in future URL scans.
+          Report suspicious links to help warn other users during URL scans.
         </p>
       </div>
 
@@ -90,7 +91,7 @@ export default function Reports({ user }) {
       ) : (
         <div className="rounded-2xl bg-slate-900/60 border border-slate-800 p-5 flex items-center justify-between gap-4">
           <p className="text-sm text-slate-300">
-            Log in to submit a phishing report with your name attached.
+            Log in to submit or upvote a community threat report.
           </p>
           <Link
             to="/auth"
@@ -117,11 +118,19 @@ export default function Reports({ user }) {
               className="flex items-center justify-between gap-4 p-4 rounded-xl bg-slate-900/70 border border-slate-800"
             >
               <div className="min-w-0">
-                <p className="text-sm font-medium text-white truncate">{report.url}</p>
+                <div className="flex items-center gap-2 min-w-0">
+                  <p className="text-sm font-medium text-white truncate">{report.url}</p>
+                  <span
+                    className={`text-[10px] px-2 py-0.5 rounded-full font-semibold uppercase shrink-0 ${
+                      report.status === "verified"
+                        ? "bg-rose-500/20 text-rose-400 border border-rose-500/30"
+                        : "bg-amber-500/15 text-amber-400 border border-amber-500/30"
+                    }`}
+                  >
+                    {report.status || "pending"}
+                  </span>
+                </div>
                 <p className="text-xs text-slate-400 mt-0.5">{report.reason}</p>
-                <p className="text-[11px] text-slate-500 mt-1">
-                  Reported by <span className="text-slate-300 font-medium">{report.reporterName || "Anonymous"}</span>
-                </p>
               </div>
               <button
                 onClick={() => handleUpvote(report._id)}
