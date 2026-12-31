@@ -1,7 +1,8 @@
 const express = require("express");
 const CommunityReport = require("../models/CommunityReport");
 const User = require("../models/User");
-const { requireAuth } = require("../middleware/auth");
+const { requireAuth, requireAdmin } = require("../middleware/auth");
+const { checkGoogleSafeBrowsing } = require("../utils/verifyExternal");
 
 const router = express.Router();
 
@@ -24,7 +25,7 @@ router.get("/", async (req, res) => {
   }
 });
 
-// POST /api/reports — Submit a suspicious link (logged-in users only)
+// POST /api/reports — Submit a suspicious link (auto-checked via Safe Browsing)
 router.post("/", requireAuth, async (req, res) => {
   try {
     const { url, reason } = req.body;
@@ -42,8 +43,11 @@ router.post("/", requireAuth, async (req, res) => {
     const user = await User.findById(req.user.id).select("name");
     if (!user) return res.status(404).json({ error: "User not found" });
 
-    // If domain is already reported, treat as an upvote instead of creating a duplicate
-    const existing = await CommunityReport.findOne({ domain, status: { $ne: "rejected" } }).lean();
+    // If domain is already reported, treat as an atomic upvote instead of duplicating
+    const existing = await CommunityReport.findOne({
+      domain,
+      status: { $ne: "rejected" },
+    }).lean();
     if (existing) {
       const updated = await CommunityReport.findOneAndUpdate(
         { _id: existing._id, upvotedBy: { $ne: user._id } },
@@ -53,6 +57,10 @@ router.post("/", requireAuth, async (req, res) => {
       return res.status(200).json(updated || existing);
     }
 
+    // Check against Google Safe Browsing API
+    const check = await checkGoogleSafeBrowsing(url.trim());
+    const initialStatus = check.verified ? "verified" : "pending";
+
     const report = await CommunityReport.create({
       url: url.trim(),
       domain,
@@ -61,7 +69,7 @@ router.post("/", requireAuth, async (req, res) => {
       reporterName: user.name,
       upvotes: 1,
       upvotedBy: [user._id],
-      status: "pending",
+      status: initialStatus,
     });
 
     res.status(201).json(report);
@@ -98,8 +106,8 @@ router.patch("/:id/upvote", requireAuth, async (req, res) => {
   }
 });
 
-// PATCH /api/reports/:id/status — Manually verify or reject a report
-router.patch("/:id/status", requireAuth, async (req, res) => {
+// PATCH /api/reports/:id/status — Admin only: manually verify or reject a report
+router.patch("/:id/status", requireAuth, requireAdmin, async (req, res) => {
   try {
     const { status } = req.body;
     if (!["pending", "verified", "rejected"].includes(status)) {
