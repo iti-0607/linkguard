@@ -9,9 +9,11 @@ ml/data/*.csv
 ml/data/*.zip
 ml/*.joblib
 
+
 # Node / MERN
 node_modules/
 server/.env
+server/exports/
 client/.env
 client/dist/
 client/build/
