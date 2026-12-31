@@ -6,6 +6,8 @@ import Auth from "./pages/Auth";
 import History from "./pages/History";
 import Reports from "./pages/Reports";
 import ModelInsights from "./pages/ModelInsights";
+import Admin from "./pages/Admin";
+
 
 export default function App() {
   const [user, setUser] = useState(() => {
@@ -29,6 +31,8 @@ export default function App() {
           <Route path="/history" element={<History user={user} />} />
           <Route path="/reports" element={<Reports user={user} />} />
           <Route path="/model-insights" element={<ModelInsights />} />
+          <Route path="/admin" element={<Admin />} />
+
         </Routes>
       </div>
     </BrowserRouter>

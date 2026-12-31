@@ -8,6 +8,7 @@ export default function Reports({ user }) {
   const [loading, setLoading] = useState(true);
   const [url, setUrl] = useState("");
   const [reason, setReason] = useState("");
+  const [reportType, setReportType] = useState("unsafe");
   const [submitting, setSubmitting] = useState(false);
 
   const fetchReports = () => {
@@ -27,9 +28,14 @@ export default function Reports({ user }) {
     if (!url.trim() || !reason.trim()) return;
     setSubmitting(true);
     try {
-      await api.post("/reports", { url: url.trim(), reason: reason.trim() });
+      await api.post("/reports", {
+        url: url.trim(),
+        reason: reason.trim(),
+        reportType,
+      });
       setUrl("");
       setReason("");
+      setReportType("unsafe");
       fetchReports();
     } catch (err) {
       alert(err.response?.data?.error || "Failed to submit report");
@@ -53,7 +59,7 @@ export default function Reports({ user }) {
       <div>
         <h1 className="text-2xl font-bold text-white mb-1">Community Threat Reports</h1>
         <p className="text-sm text-slate-400">
-          Report suspicious links to help warn other users during URL scans.
+          Report suspicious links or false positives to help improve LinkGuard.
         </p>
       </div>
 
@@ -63,12 +69,24 @@ export default function Reports({ user }) {
           className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5 space-y-3"
         >
           <div className="flex flex-col sm:flex-row gap-3">
+            <select
+              value={reportType}
+              onChange={(e) => setReportType(e.target.value)}
+              className="px-3 py-2.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-sm focus:outline-none focus:border-blue-500"
+            >
+              <option value="unsafe">Report as Unsafe</option>
+              <option value="safe">Report as Safe</option>
+            </select>
             <input
               type="text"
               required
               value={url}
               onChange={(e) => setUrl(e.target.value)}
-              placeholder="Suspicious URL (e.g., http://fake-bank-login.xyz)"
+              placeholder={
+                reportType === "safe"
+                  ? "Safe URL (e.g., https://example.com)"
+                  : "Suspicious URL (e.g., http://fake-bank-login.xyz)"
+              }
               className="flex-1 px-3.5 py-2.5 rounded-lg bg-slate-950 border border-slate-700 text-white focus:outline-none focus:border-blue-500"
             />
             <input
@@ -76,7 +94,11 @@ export default function Reports({ user }) {
               required
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder="Reason (e.g., Fake UPI login page)"
+              placeholder={
+                reportType === "safe"
+                  ? "Reason (e.g., Legitimate site flagged wrongly)"
+                  : "Reason (e.g., Fake UPI login page)"
+              }
               className="flex-1 px-3.5 py-2.5 rounded-lg bg-slate-950 border border-slate-700 text-white focus:outline-none focus:border-blue-500"
             />
             <button
@@ -118,8 +140,17 @@ export default function Reports({ user }) {
               className="flex items-center justify-between gap-4 p-4 rounded-xl bg-slate-900/70 border border-slate-800"
             >
               <div className="min-w-0">
-                <div className="flex items-center gap-2 min-w-0">
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
                   <p className="text-sm font-medium text-white truncate">{report.url}</p>
+                  <span
+                    className={`text-[10px] px-2 py-0.5 rounded-full font-semibold uppercase shrink-0 ${
+                      report.reportType === "safe"
+                        ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
+                        : "bg-slate-800 text-slate-300 border border-slate-700"
+                    }`}
+                  >
+                    {report.reportType || "unsafe"}
+                  </span>
                   <span
                     className={`text-[10px] px-2 py-0.5 rounded-full font-semibold uppercase shrink-0 ${
                       report.status === "verified"

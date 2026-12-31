@@ -12,7 +12,7 @@ function extractDomain(rawUrl) {
   return parsed.hostname.replace(/^www\./i, "").toLowerCase();
 }
 
-// GET /api/reports — List recent community reports
+// GET /api/reports — List recent community reports (public)
 router.get("/", async (req, res) => {
   try {
     const reports = await CommunityReport.find({ status: { $ne: "rejected" } })
@@ -25,13 +25,27 @@ router.get("/", async (req, res) => {
   }
 });
 
-// POST /api/reports — Submit a suspicious link (auto-checked via Safe Browsing)
+// GET /api/reports/admin — List ALL reports for admin review (highest votes first)
+router.get("/admin", requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const reports = await CommunityReport.find()
+      .sort({ status: 1, upvotes: -1, createdAt: -1 })
+      .lean();
+    res.json(reports);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/reports — Submit a safe/unsafe link (auto-checked via Safe Browsing)
 router.post("/", requireAuth, async (req, res) => {
   try {
-    const { url, reason } = req.body;
+    const { url, reason, reportType = "unsafe" } = req.body;
     if (!url || !reason) {
       return res.status(400).json({ error: "URL and reason are required" });
     }
+
+    const normalizedType = reportType === "safe" ? "safe" : "unsafe";
 
     let domain;
     try {
@@ -43,9 +57,10 @@ router.post("/", requireAuth, async (req, res) => {
     const user = await User.findById(req.user.id).select("name");
     if (!user) return res.status(404).json({ error: "User not found" });
 
-    // If domain is already reported, treat as an atomic upvote instead of duplicating
+    // If same domain + same claim already exists, treat as an atomic upvote
     const existing = await CommunityReport.findOne({
       domain,
+      reportType: normalizedType,
       status: { $ne: "rejected" },
     }).lean();
     if (existing) {
@@ -59,12 +74,23 @@ router.post("/", requireAuth, async (req, res) => {
 
     // Check against Google Safe Browsing API
     const check = await checkGoogleSafeBrowsing(url.trim());
-    const initialStatus = check.verified ? "verified" : "pending";
+    const externalCheck = check.verified ? "flagged" : "clean";
+
+    let initialStatus = "pending";
+    if (normalizedType === "unsafe" && check.verified) {
+      // User said unsafe, Safe Browsing agrees -> verify
+      initialStatus = "verified";
+    } else if (normalizedType === "safe" && check.verified) {
+      // User said safe, Safe Browsing says malicious -> reject
+      initialStatus = "rejected";
+    }
 
     const report = await CommunityReport.create({
       url: url.trim(),
       domain,
       reason: reason.trim(),
+      reportType: normalizedType,
+      externalCheck,
       reportedBy: user._id,
       reporterName: user.name,
       upvotes: 1,
